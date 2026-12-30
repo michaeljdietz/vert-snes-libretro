@@ -1,0 +1,51 @@
+/* ext.h: what a tall game can ask for that a Super NES can't do.
+ *
+ * Eight-bit registers at $21C0-$21DF, reachable by the processor and by DMA. They answer only after the
+ * game has written 'V' and then 'S' to $21DF. Until then the core is a plain Super NES. Full description:
+ * docs/tall-games.md */
+#ifndef VS_EXT_H
+#define VS_EXT_H
+#include <stdint.h>
+
+#define TALL_H       344      /* picture handed to RetroArch: 256 x 344, a 3:4 upright screen */
+#define TALL_PAD     60       /* added lines above and below the console's 224 */
+#define TALL_PAD_MAX 120
+
+enum {
+    X_CTRL = 0xC0,            /* T_* below */
+    X_PADTOP,                 /* added lines above */
+    X_PADBOT,                 /* added lines below */
+    X_FREE,                   /* 1: from the next instruction on, code and DMA take no time. 0: normal */
+    X_VMBANK,                 /* 1: $2116-$2119 and $2139 reach the second 64 KB of video memory */
+    X_OAMIDX,                 /* sprite number for X_OAMY */
+    X_OAMY,                   /* high byte of that sprite's Y, signed; the number goes up by itself */
+    X_BGBAND = 0xC8,          /* four: B_* below, BG1 to BG4 */
+    X_BGBSC = 0xCC,           /* four: map place and size like $2107-$210A, in the second 64 KB */
+    X_KEY = 0xDF              /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
+};
+#define X_VERSION 1
+
+#define T_ON       0x01       /* tall picture */
+#define T_HDMA     0x02       /* HDMA runs on added lines too: tables start at the very top and are longer */
+#define T_OAMY     0x04       /* sprites use the high bytes of X_OAMY */
+#define T_NOLIMIT  0x08       /* no limit of 32 sprites and 34 tiles per line */
+
+#define B_MODE     0x03       /* added lines of this background: */
+#define B_WRAP     0          /*   the map goes round, as on the console */
+#define B_BLANK    1          /*   nothing */
+#define B_MAP      2          /*   the map at X_BGBSC */
+#define B_ALL      0x04       /* with B_MAP: use that map on every line, not only on the added ones */
+#define B_TILES    0x08       /* with B_MAP: its tiles are in the second 64 KB as well */
+
+typedef struct {
+    uint8_t open, key;        /* unlocked; last byte written to X_KEY */
+    uint8_t ctrl, padtop, padbot, vmbank, oamidx;
+    uint8_t band[4], bsc[4];
+    uint8_t oamy[128];
+} ext_t;
+
+extern ext_t ext;
+void    ext_reset(void);
+uint8_t ext_read(uint8_t reg);
+void    ext_write(uint8_t reg, uint8_t v);
+#endif

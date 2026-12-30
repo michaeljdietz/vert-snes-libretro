@@ -1,0 +1,10 @@
+build/
+*.so
+!releases/**/*.so
+*.o
+*.sfc
+*.smc
+*.srm
+*.state
+*.zip
+__pycache__/
