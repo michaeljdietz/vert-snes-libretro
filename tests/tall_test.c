@@ -107,8 +107,8 @@ int main(void) {
 
     uint32_t clock = bus.clock;
     w(0x21C3, 1); clock = bus.clock;
-    for (int i = 0; i < 100; i++) snes.wram[0x2000 + i] = i;
-    ww(0x4302, 0x2000); w(0x4304, 0); w(0x4301, 0x18); w(0x4300, 1); ww(0x4305, 0x8000); w(0x2100, 0x0F); ww(0x2116, 0x3000);
+    for (int i = 0; i < 100; i++) snes.wram[0x1800 + i] = i;
+    ww(0x4302, 0x1800); w(0x4304, 0); w(0x4301, 0x18); w(0x4300, 1); ww(0x4305, 0x8000); w(0x2100, 0x0F); ww(0x2116, 0x3000);
     uint32_t before = bus.clock; w(0x420B, 1);
     check("free time: DMA costs nothing and reaches the picture memory", bus.clock - before <= 6 && ppu.vram[0x3001] == 0x0302);
     w(0x21C3, 0); (void)clock;
