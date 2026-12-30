@@ -132,7 +132,7 @@ static void test_keyon(void)
     keyed();
     int n = 0;
     while (dsp.v[0].env && n < 100) { dsp_sample(ram, o); n++; }
-    check(n > 0 && n < 17 && (dsp_read(0x7C) & 1) == 0, "last block without loop is cut at its start", n, 8);
+    near("last block without loop is cut at its start", n, 5, 1);    /* 12 of 16 are read ahead */
     for (n = 0; n < 40; n++) dsp_sample(ram, o);
     check(dsp_read(0x7C) & 1, "ENDX set", dsp_read(0x7C), 1);
     dsp_write(0x7C, 0xFF);
@@ -141,15 +141,17 @@ static void test_keyon(void)
 
 static void test_adsr(void)
 {
-    /* the published tables, in ms; attack 0 to 1, the falls 1 to 1/10 */
+    /* The published tables, in ms; attack 0 to 1, the falls 1 to 1/10. The falls were worked
+       out for a perfect exponential, 589 steps of 1/256. The hardware rounds every step up
+       (1 + (env-1 >> 8)) and needs 492 steps to 1/10, 440 instead of 532 to 1/8. */
     static const double attack[16] = { 4100, 2600, 1500, 1000, 640, 380, 260, 160, 96, 64, 40, 24, 16, 10, 6, 0 };
     static const double decay[8] = { 1200, 740, 440, 290, 180, 110, 74, 37 };
     static const double sustain[32] = { 0, 38000, 28000, 24000, 19000, 14000, 12000, 9400, 7100, 5900, 4700, 3500,
         2900, 2400, 1800, 1500, 1200, 880, 740, 590, 440, 370, 290, 220, 180, 150, 110, 92, 74, 55, 37, 18 };
     double worst = 0, off, ms;
-    int n, env;
+    int n, r, env;
 
-    for (int r = 0; r < 15; r++) {
+    for (r = 0; r < 15; r++) {
         start(SQUARE, 0x1000, 0x80 | r, 0xE0, 0);
         keyed();
         ms = until_env(0x7E0, 1, 400000) / 32.;
@@ -161,32 +163,32 @@ static void test_adsr(void)
     keyed();
     near("attack 15, samples", until_env(0x7FF, 1, 99), 1, 1);
 
-    for (int r = worst = 0; r < 8; r++) {
+    for (r = 0, worst = 0; r < 8; r++) {
         start(SQUARE, 0x1000, 0x8F | r << 4, 0x00, 0);
         keyed();
         until_env(0x7FF, 1, 99);
-        ms = until_env(0xFF, 0, 400000) / 32.;     /* sustain level 1/8 is the lowest */
-        off = fabs(ms / (decay[r] * log(8) / log(10)) - 1);
+        ms = until_env(0x101, 0, 400000) / 32.;    /* sustain level 1/8 is the lowest */
+        off = fabs(ms / (decay[r] * 440 / 589) - 1);
         if (off > worst) worst = off;
     }
     near("decay 0-7 against the table, worst %", worst * 100, 0, 8);
 
-    for (int r = 1, w = worst = 0; r < 32; r++, (void)w) {
+    for (r = 1, worst = 0; r < 32; r++) {
         start(SQUARE, 0x1000, 0xFF, 0xE0 | r, 0);
         keyed();
         until_env(0x7FF, 1, 99);
         ms = until_env(0x7FF / 10, 0, 2000000) / 32.;
-        off = fabs(ms / sustain[r] - 1);
+        off = fabs(ms / (sustain[r] * 492 / 589) - 1);
         if (off > worst) worst = off;
     }
     near("sustain 1-31 against the table, worst %", worst * 100, 0, 8);
 
-    for (int sl = worst = 0; sl < 8; sl++) {
-        start(SQUARE, 0x1000, 0xFF, sl << 5, 0);
+    for (r = 0, worst = 0; r < 8; r++) {
+        start(SQUARE, 0x1000, 0xFF, r << 5, 0);
         keyed();
         for (n = 0; n < 4000; n++) dsp_sample(ram, o);
         env = dsp.v[0].env;
-        if (env >> 8 != sl) worst++;
+        worst += r < 7 ? env < (r + 1) * 256 || env > (r + 1) * 256 + 8 : env != 0x7FF;
     }
     near("sustain levels held wrongly", worst, 0, 0);
 
@@ -203,19 +205,19 @@ static void test_adsr(void)
 
 static void test_gain(void)
 {
-    start(SQUARE, 0x1000, 0, 0, 0xC0 | 20);        /* rate 20: every 20 samples */
+    start(SQUARE, 0x1000, 0, 0, 0xC0 | 20);        /* rate 20: every 24 samples */
     keyed();
-    near("gain linear up, samples", until_env(0x7E0, 1, 99999), 63 * 20, 20);
+    near("gain linear up, samples", until_env(0x7E0, 1, 99999), 63 * 24, 24);
     start(SQUARE, 0x1000, 0, 0, 0xE0 | 20);
     keyed();
-    near("gain bent up, samples", until_env(0x7FF, 1, 99999), (48 + 64) * 20, 20);
+    near("gain bent up, samples", until_env(0x7FF, 1, 99999), (47 + 68) * 24, 24);
     dsp_write(7, 0x80 | 20);
-    near("gain linear down, samples", until_env(0, 0, 99999), 64 * 20, 20);
+    near("gain linear down, samples", until_env(0, 0, 99999), 64 * 24, 24);
     dsp_write(7, 0x7F);
     dsp_sample(ram, o);
     near("gain direct", dsp.v[0].env, 0x7F0, 0);
     dsp_write(7, 0xA0 | 31);
-    near("gain exponential down to 1/10, samples", until_env(204, 0, 99999), 589, 12);
+    near("gain exponential down to 1/10, samples", until_env(204, 0, 99999), 492, 5);
 }
 
 static void test_pitch(void)

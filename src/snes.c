@@ -1,7 +1,7 @@
 /* snes.c: memory map, DMA, interrupts, controllers, frame timing.
  *
  * Time is counted in master clocks (21.477 MHz), 1364 to a line, 262 lines to a frame. The processor runs until the
- * next event of the line, then events() does it: line start, interrupt, memory refresh, picture line with HDMA.
+ * next event of the line, then events() does it: line start, interrupt, memory refresh, picture line, HDMA.
  * Added lines of the tall picture take no time at all: the game runs exactly as fast as on the console. */
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +13,9 @@
 
 #define LINE     1364u
 #define LINES    262
-#define DRAW_AT  1104u        /* end of the visible part: the line is drawn, then HDMA prepares the next one */
+#define DRAW_AT  1040u        /* the line is drawn. Late enough for changes at its start, early enough for games that
+                                 change the scroll a few dots before its end, meaning the next line */
+#define HDMA_AT  1104u
 #define NEVER    0xFFFFFFFFu
 
 bus_t bus;
@@ -48,8 +50,8 @@ static void apu_sync(void) {
 }
 
 /* events of a line, in the order of snes.phase */
-enum { P_START, P_REFRESH, P_DRAW, P_END };
-static const uint32_t phase_at[4] = { 0, 538, DRAW_AT, LINE };
+enum { P_START, P_REFRESH, P_DRAW, P_HDMA, P_END };
+static const uint32_t phase_at[5] = { 0, 538, DRAW_AT, HDMA_AT, LINE };
 
 static uint32_t irq_at(void) {                          /* clock within the line, or NEVER */
     int mode = (snes.nmitimen >> 4) & 3;
@@ -184,29 +186,24 @@ static void picture_begin(void) {
 
 static void picture_row(int row) { ppu_line(row, snes_picture + (view.offset + row) * 256); }
 
-/* rows from..to-1 of the added part. In T_HDMA mode the tables go on for every line that the game asked for */
-static void added_rows(int from, int to) { for (int r = from; r < to; r++) picture_row(r); }
-
+/* Added lines look like their neighbour: they are drawn together with the console's first and last line, with the
+ * same scroll values and so on. With T_HDMA the tables go on through all lines that the game asked for instead */
 static void draw(void) {
     int h = ppu_height(), row = snes.line - 1;
+    if (row < 0 || row >= h) return;
+    if (row == 0 && !view.hdma) for (int r = -view.top; r < 0; r++) picture_row(r);
+    picture_row(row);
+    if (row == h - 1 && !view.hdma) for (int r = h; r < h + view.bottom; r++) picture_row(r);
+}
+
+static void hdma(void) {
+    int h = ppu_height();
     if (snes.line > h) return;
-    if (view.hdma) {
-        if (snes.line == 0) {
-            for (int r = -ext.padtop; r < 0; r++) { hdma_line(); if (r >= -view.top) picture_row(r); }
-            hdma_line();
-            return;
-        }
-        picture_row(row);
-        hdma_line();
-        if (row == h - 1) for (int r = 0; r < ext.padbot; r++) { if (r < view.bottom) picture_row(h + r); hdma_line(); }
-        return;
-    }
-    if (snes.line > 0) {
-        if (row == 0) added_rows(-view.top, 0);
-        picture_row(row);
-        if (row == h - 1) added_rows(h, h + view.bottom);
-    }
+    if (snes.line == 0 && view.hdma)
+        for (int r = -ext.padtop; r < 0; r++) { hdma_line(); if (r >= -view.top) picture_row(r); }
     hdma_line();
+    if (snes.line == h && view.hdma)
+        for (int r = 0; r < ext.padbot; r++) { if (r < view.bottom) picture_row(h + r); hdma_line(); }
 }
 
 /* ---------------------------------------------------------------- events */
@@ -238,6 +235,7 @@ static void events(void) {
         case P_START:   line_start(); break;
         case P_REFRESH: bus.clock += 40; break;
         case P_DRAW:    draw(); break;
+        case P_HDMA:    hdma(); break;
         case P_END:
             snes.phase = P_START;
             snes.irq_done = 0;

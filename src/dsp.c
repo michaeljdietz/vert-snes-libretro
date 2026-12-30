@@ -110,7 +110,7 @@ static void decode(voice_t *v, const uint8_t *ram, int header)
     int16_t *out = v->buf + v->buf_at;
     int p1 = out[11], p2 = out[10] >> 1;
 
-    for (int i = 0; i < 4; i++, in = (int16_t)(in << 4)) {
+    for (int i = 0; i < 4; i++, in = (int16_t)(in * 16)) {
         int s = in >> 12;
         if (shift < 13) s = (s * (1 << shift)) >> 1;
         else s = s < 0 ? -0x800 : 0;
@@ -179,7 +179,9 @@ void dsp_sample(uint8_t *ram, int16_t out[2])
 {
     uint8_t *reg = dsp.reg;
     int main_l = 0, main_r = 0, echo_l = 0, echo_r = 0, prev = 0;
-    int dir = reg[DIR] << 8, flg = reg[FLG];
+    int dir = reg[DIR] << 8, flg = reg[FLG], noise = (int16_t)(dsp.noise * 2);
+    int pmon = reg[PMON] & ~1, non = reg[NON], eon = reg[EON];
+    int kon = dsp.odd ? dsp.kon : 0, koff = dsp.odd ? dsp.koff : 0;
 
     for (int i = 0; i < 8; i++) {
         voice_t *v = &dsp.v[i];
@@ -187,7 +189,7 @@ void dsp_sample(uint8_t *ram, int16_t out[2])
         int bit = 1 << i, header = ram[v->addr], s = 0, env;
         int pitch = (r[PITCHL] | r[PITCHH] << 8) & 0x3FFF;
 
-        if (reg[PMON] & bit & ~1) pitch += ((prev >> 5) * pitch) >> 10;
+        if (pmon & bit) pitch += ((prev >> 5) * pitch) >> 10;
 
         if (v->kon_delay) {
             if (v->kon_delay == 5) {
@@ -203,7 +205,7 @@ void dsp_sample(uint8_t *ram, int16_t out[2])
 
         env = v->env;
         if (env) {
-            s = reg[NON] & bit ? (int16_t)(dsp.noise * 2) : interpolate(v);
+            s = non & bit ? noise : interpolate(v);
             s = (s * env >> 11) & ~1;
         }
         prev = s;
@@ -215,13 +217,11 @@ void dsp_sample(uint8_t *ram, int16_t out[2])
             v->mode = RELEASE;
             v->env = 0;
         }
-        if (dsp.odd) {
-            if (dsp.koff & bit) v->mode = RELEASE;
-            if (dsp.kon & bit) {
-                v->kon_delay = 5;
-                v->mode = ATTACK;
-                reg[ENDX] &= ~bit;
-            }
+        if (koff & bit) v->mode = RELEASE;
+        if (kon & bit) {
+            v->kon_delay = 5;
+            v->mode = ATTACK;
+            reg[ENDX] &= ~bit;
         }
         if (!v->kon_delay) envelope(v, r);
 
@@ -243,7 +243,7 @@ void dsp_sample(uint8_t *ram, int16_t out[2])
             int l = s * (int8_t)r[VOLL] >> 7, rr = s * (int8_t)r[VOLR] >> 7;
             main_l = clamp16(main_l + l);
             main_r = clamp16(main_r + rr);
-            if (reg[EON] & bit) {
+            if (eon & bit) {
                 echo_l = clamp16(echo_l + l);
                 echo_r = clamp16(echo_r + rr);
             }
