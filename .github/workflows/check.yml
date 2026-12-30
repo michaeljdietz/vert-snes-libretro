@@ -1,0 +1,29 @@
+# Self-checks from source, then loads the finished builds on a real Linux, Mac and Windows machine
+name: check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'releases/**', 'tests/**', '.github/workflows/check.yml']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+      - run: gcc -Iinclude tests/smoke.c -o smoke -ldl && ./smoke ./releases/linux-64bit/vertsnes_libretro.so | tee out.txt && diff out.txt tests/smoke.expected
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: clang -Iinclude tests/smoke.c -o smoke && ./smoke ./releases/mac/vertsnes_libretro.dylib | tee out.txt && diff out.txt tests/smoke.expected
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: gcc -Iinclude tests/smoke.c -o smoke.exe && ./smoke.exe releases/windows/vertsnes_libretro.dll | tr -d '\r' | tee out.txt && diff out.txt <(tr -d '\r' < tests/smoke.expected)

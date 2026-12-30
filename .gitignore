@@ -1,6 +1,7 @@
 build/
-*.so
-!releases/**/*.so
+/*.so
+tall_test
+dsp_test
 *.o
 *.sfc
 *.smc
