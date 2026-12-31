@@ -21,9 +21,10 @@ enum {
     X_OAMY,                   /* high byte of that sprite's Y, signed; the number goes up by itself */
     X_BGBAND = 0xC8,          /* four: B_* below, BG1 to BG4 */
     X_BGBSC = 0xCC,           /* four: map place and size like $2107-$210A, in the second 64 KB */
+    X_CHARGE = 0xD0,          /* two, low then high: writing the high byte adds that many master clocks */
     X_KEY = 0xDF              /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
 };
-#define X_VERSION 1
+#define X_VERSION 2
 
 #define T_ON       0x01       /* tall picture */
 #define T_HDMA     0x02       /* HDMA runs on added lines too: tables start at the very top and are longer */
@@ -42,7 +43,17 @@ typedef struct {
     uint8_t ctrl, padtop, padbot, vmbank, oamidx;
     uint8_t band[4], bsc[4];
     uint8_t oamy[128];
+    uint8_t charge_lo;
+    uint16_t charge;          /* clocks still to add, see X_CHARGE */
 } ext_t;
+
+/* Added code that costs nothing: a game whose file ends with the 16-byte footer
+ *   "VERTSNES", first added bank, 7 bytes 0
+ * runs every instruction fetched from that bank on (up to $7D, and mirrors at $80+) in free time, the jump
+ * back into the game's own code included. With X_CHARGE it gives back exactly the time of the original
+ * instructions it replaced, so the game keeps its timing to the master clock. */
+#define FOOTER_LEN 16
+extern uint8_t ext_free_bank;          /* 0: none; set by snes_load from the footer */
 
 extern ext_t ext;
 void    ext_reset(void);

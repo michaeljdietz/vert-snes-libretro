@@ -254,11 +254,16 @@ void snes_frame(void) {
     plan();
     while (!snes.frame_done) {
         while (bus.clock < next_event) {
-            if (!bus.free_time) { cpu_step(); continue; }
-            uint32_t c = bus.clock;
-            cpu_step();
-            bus.clock = c;
-            if (++free_steps > 400000) bus.free_time = 0;          /* a game that forgot to switch it off */
+            int bank = cpu.pbr & 0x7F;
+            int added = ext_free_bank && bank >= ext_free_bank && bank < 0x7E;
+            if (!bus.free_time && !added) cpu_step();
+            else {
+                uint32_t c = bus.clock;
+                cpu_step();
+                bus.clock = c;
+                if (bus.free_time && ++free_steps > 400000) bus.free_time = 0;   /* a game that forgot to switch it off */
+            }
+            if (ext.charge) { bus.clock += ext.charge; ext.charge = 0; }
         }
         events();
     }
@@ -487,6 +492,8 @@ int snes_load(const uint8_t *data, size_t size) {
     rom_size = (size + 0xFFF) & ~(size_t)0xFFF;
     if (!(rom = calloc(1, rom_size))) { error = "Not enough memory."; return 0; }
     memcpy(rom, data, size);
+    ext_free_bank = 0;
+    if (size >= FOOTER_LEN && !memcmp(data + size - FOOTER_LEN, "VERTSNES", 8)) ext_free_bank = data[size - FOOTER_LEN + 8] & 0x7F;
     int lo = header_score(0x7FC0), hi = header_score(0xFFC0);
     if (lo < 0 && hi < 0) { error = "This doesn't look like a Super NES game."; snes_unload(); return 0; }
     hirom = hi > lo;

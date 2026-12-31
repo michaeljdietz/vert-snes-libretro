@@ -25,6 +25,33 @@ static void sprite(int i, int x, int y, int hi) {
 
 enum { RED = 31, GREEN = 31 << 5, BLUE = 31 << 10, WHITE = 0x7FFF, YELLOW = 0x03FF };
 
+
+/* Two cartridges that count in a loop for one frame. In "added" the loop's four NOPs are replaced by a JML into
+ * the added bank, which charges back what the NOPs cost (4 x 14 clocks) minus the JML (4 x 8). Both must count
+ * to the same number: added code costs nothing, the charge is exact. */
+static uint16_t count_one_frame(int added, int charge) {
+    static uint8_t rom[0x10000];
+    memset(rom, 0xFF, sizeof rom);
+    const uint8_t init[] = { 0x78, 0x18, 0xFB, 0xC2, 0x30, 0xA2, 0x00, 0x00 };   /* SEI CLC XCE REP #$30 LDX #0 */
+    memcpy(rom, init, sizeof init);
+    const uint8_t nops[] = { 0xEA, 0xEA, 0xEA, 0xEA }, jml[] = { 0x5C, 0x00, 0x80, 0x81 };
+    const uint8_t loop[] = { 0xE8, 0x8E, 0x00, 0x00 };                            /* $8008: INX, STX $0000 */
+    memcpy(rom + 8, loop, 4);
+    memcpy(rom + 12, added ? jml : nops, 4);                                      /* $800C */
+    rom[16] = 0x80; rom[17] = 0xF6;                                               /* $8010: BRA $8008 */
+    const uint8_t back[] = { 0xA9, 'V', 0x00, 0x8D, 0xDF, 0x21,                   /* LDA #'V' (16 bit) STA $21DF */
+                             0xA9, 'S', 0x00, 0x8D, 0xDF, 0x21,
+                             0xA9, (uint8_t)charge, (uint8_t)(charge >> 8), 0x8D, 0xD0, 0x21,  /* STA $21D0-$21D1 */
+                             0x5C, 0x10, 0x80, 0x80 };                            /* JML $808010 */
+    memcpy(rom + 0x8000, back, sizeof back);
+    memset(rom + 0x7FC0, ' ', 21);
+    rom[0x7FD5] = 0x20; rom[0x7FD6] = 0; rom[0x7FD7] = 6; rom[0x7FD8] = 0; rom[0x7FDE] = rom[0x7FDF] = 0; rom[0x7FDC] = rom[0x7FDD] = 0xFF; rom[0x7FFC] = 0x00; rom[0x7FFD] = 0x80;
+    memcpy(rom + sizeof rom - 16, "VERTSNES\x01\0\0\0\0\0\0", 16);
+    if (!snes_load(rom, sizeof rom)) { puts(snes_error()); exit(1); }
+    snes_frame(); snes_frame();
+    return snes.wram[0] | snes.wram[1] << 8;
+}
+
 static void setup(void) {
     static uint8_t rom[0x8000];
     memcpy(rom, "\x78\x80\xFE", 3);                              /* SEI, then stay here */
@@ -120,6 +147,10 @@ int main(void) {
     w(0x21DF, 0);
     check("closed again by 0", r(0x21DF) != X_VERSION);
     free(s); free(s2); snes_unload();
+
+    uint16_t plain = count_one_frame(0, 0), exact = count_one_frame(1, 56 - 32), none = count_one_frame(1, 0);
+    check("added banks cost nothing and the charge gives back the replaced time exactly", plain == exact && none > plain);
+    snes_unload();
     printf("%s\n", bad ? "FAILED" : "all fine");
     return bad != 0;
 }

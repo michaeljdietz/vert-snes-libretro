@@ -18,7 +18,11 @@ Write `V`, then `S` to `$21DF`. Before that the core is a plain Super NES, so a 
 | `$21C6` | sprite Y, high byte | signed; the number then goes up by one |
 | `$21C8`-`$21CB` | added lines of BG1-BG4 | bits 0-1: 0 the map goes round as on the console, 1 nothing, 2 the map in the second 64 KB. bit 2: use that map on all lines. bit 3: its tiles are in the second 64 KB too |
 | `$21CC`-`$21CF` | second map of BG1-BG4 | place and size, like `$2107`-`$210A` |
-| `$21DF` | key | see above; reads the version, 1 |
+| `$21D0`-`$21D1` | charge | low, then high: writing the high byte adds that many master clocks to the time used. For added code that must take exactly as long as the instructions it replaced |
+| `$21DF` | key | see above; reads the version, 2 |
+
+## Added code that takes no time
+A game whose file ends with the 16 bytes `VERTSNES`, the number of its first added bank, then 7 zero bytes, runs every instruction fetched from that bank on (up to bank `$7D`, and its mirror from `$80`) in free time, the jump back into the game's own code included. Only the jump into it costs time. Together with the charge register, a patch can take exactly as long as the instructions it replaced, so the game keeps its timing to the master clock: same random numbers, same sound, same frames. Works from power-on, before the registers are opened.
 
 ## Good to know
 - **Maps.** A layer 256 lines high repeats in the tall picture. Put a copy 512 lines high into the second 64 KB and keep it up to date with free time.

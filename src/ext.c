@@ -3,6 +3,7 @@
 #include "bus.h"
 
 ext_t ext;
+uint8_t ext_free_bank;
 
 void ext_reset(void) {
     memset(&ext, 0, sizeof ext);
@@ -38,6 +39,8 @@ void ext_write(uint8_t reg, uint8_t v) {
     case X_VMBANK: ext.vmbank = v & 1; break;
     case X_OAMIDX: ext.oamidx = v & 127; break;
     case X_OAMY:   ext.oamy[ext.oamidx] = v; ext.oamidx = (ext.oamidx + 1) & 127; break;
+    case X_CHARGE:     ext.charge_lo = v; break;
+    case X_CHARGE + 1: ext.charge += ext.charge_lo | v << 8; break;
     default:
         if (reg >= X_BGBAND && reg < X_BGBAND + 4) ext.band[reg - X_BGBAND] = v;
         else if (reg >= X_BGBSC && reg < X_BGBSC + 4) ext.bsc[reg - X_BGBSC] = v;
