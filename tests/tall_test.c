@@ -7,6 +7,7 @@
 #include "cpu.h"
 #include "ppu.h"
 #include "snes.h"
+#include "ext.h"
 
 static int bad;
 static void check(const char *what, int ok) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); bad += !ok; }
@@ -26,30 +27,50 @@ static void sprite(int i, int x, int y, int hi) {
 enum { RED = 31, GREEN = 31 << 5, BLUE = 31 << 10, WHITE = 0x7FFF, YELLOW = 0x03FF };
 
 
-/* Two cartridges that count in a loop for one frame. In "added" the loop's four NOPs are replaced by a JML into
- * the added bank, which charges back what the NOPs cost (4 x 14 clocks) minus the JML (4 x 8). Both must count
- * to the same number: added code costs nothing, the charge is exact. */
-static uint16_t count_one_frame(int added, int charge) {
+/* Two cartridges that count in a loop for one frame, with an NMI that notes Y. In "added" the loop's four INYs are
+ * replaced by a JML into the added bank, which does them and charges back what they cost, after each one (pieces 4)
+ * or once after all four (pieces 1). Added code and the jump into it cost nothing, so both must count to the same
+ * number; with a charge after each INY the NMI also sees the same Y. */
+static uint8_t nmi_seen[64];                                                      /* Y at each NMI */
+static uint16_t count_one_frame(int added, int charge, int pieces) {
     static uint8_t rom[0x10000];
     memset(rom, 0xFF, sizeof rom);
-    const uint8_t init[] = { 0x78, 0x18, 0xFB, 0xC2, 0x30, 0xA2, 0x00, 0x00 };   /* SEI CLC XCE REP #$30 LDX #0 */
-    memcpy(rom, init, sizeof init);
-    const uint8_t nops[] = { 0xEA, 0xEA, 0xEA, 0xEA }, jml[] = { 0x5C, 0x00, 0x80, 0x81 };
+    const uint8_t init[] = { 0x78, 0x18, 0xFB, 0xC2, 0x30, 0xA2, 0x00, 0x00,     /* $8030: SEI CLC XCE REP #$30 LDX #0 */
+                             0xA0, 0x00, 0x00, 0x9C, 0x04, 0x00,                /* LDY #0, STZ $0004 */
+                             0xA9, 0x80, 0x00, 0x8D, 0x00, 0x42,                /* NMI on */
+                             0x4C, 0x08, 0x80 };                                  /* JMP $8008 */
+    memcpy(rom + 0x30, init, sizeof init);
+    const uint8_t nmi[] = { 0xDA, 0xAE, 0x04, 0x00, 0x98, 0x9D, 0x10, 0x00,      /* $8020: PHX LDX $0004 TYA STA $0010,X */
+                            0xE8, 0xE8, 0x8E, 0x04, 0x00, 0xFA, 0x40 };           /* INX INX STX $0004 PLX RTI */
+    memcpy(rom + 0x20, nmi, sizeof nmi);
+    rom[0x7FEA] = 0x20; rom[0x7FEB] = 0x80;
+    const uint8_t nops[] = { 0xC8, 0xC8, 0xC8, 0xC8 }, jml[] = { 0x5C, 0x00, 0x80, 0x81 };
     const uint8_t loop[] = { 0xE8, 0x8E, 0x00, 0x00 };                            /* $8008: INX, STX $0000 */
     memcpy(rom + 8, loop, 4);
     memcpy(rom + 12, added ? jml : nops, 4);                                      /* $800C */
     rom[16] = 0x80; rom[17] = 0xF6;                                               /* $8010: BRA $8008 */
     const uint8_t back[] = { 0xA9, 'V', 0x00, 0x8D, 0xDF, 0x21,                   /* LDA #'V' (16 bit) STA $21DF */
-                             0xA9, 'S', 0x00, 0x8D, 0xDF, 0x21,
-                             0xA9, (uint8_t)charge, (uint8_t)(charge >> 8), 0x8D, 0xD0, 0x21,  /* STA $21D0-$21D1 */
-                             0x5C, 0x10, 0x80, 0x80 };                            /* JML $808010 */
+                             0xA9, 'S', 0x00, 0x8D, 0xDF, 0x21};
     memcpy(rom + 0x8000, back, sizeof back);
+    size_t at = 0x8000 + sizeof back;
+    for (int i = 0; i < 4; i++) {
+        rom[at++] = 0xC8;                                                         /* INY */
+        if ((i + 1) % (4 / pieces)) continue;
+        int c = charge / pieces;
+        const uint8_t pay[] = { 0xA9, (uint8_t)c, (uint8_t)(c >> 8), 0x8D, 0xD0, 0x21 };   /* STA $21D0-$21D1 */
+        memcpy(rom + at, pay, sizeof pay); at += sizeof pay;
+    }
+    const uint8_t jml_back[] = { 0x5C, 0x10, 0x80, 0x80 };                        /* JML $808010 */
+    memcpy(rom + at, jml_back, sizeof jml_back);
     memset(rom + 0x7FC0, ' ', 21);
-    rom[0x7FD5] = 0x20; rom[0x7FD6] = 0; rom[0x7FD7] = 6; rom[0x7FD8] = 0; rom[0x7FDE] = rom[0x7FDF] = 0; rom[0x7FDC] = rom[0x7FDD] = 0xFF; rom[0x7FFC] = 0x00; rom[0x7FFD] = 0x80;
+    rom[0x7FD5] = 0x20; rom[0x7FD6] = 0; rom[0x7FD7] = 6; rom[0x7FD8] = 0; rom[0x7FDE] = rom[0x7FDF] = 0; rom[0x7FDC] = rom[0x7FDD] = 0xFF; rom[0x7FFC] = 0x30; rom[0x7FFD] = 0x80;
     memcpy(rom + sizeof rom - 16, "VERTSNES\x01\0\0\0\0\0\0", 16);
     if (!snes_load(rom, sizeof rom)) { puts(snes_error()); exit(1); }
     snes_frame(); snes_frame();
-    return snes.wram[0] | snes.wram[1] << 8;
+    uint16_t n = snes.wram[0] | snes.wram[1] << 8;
+    for (int f = 0; f < 28; f++) snes_frame();
+    memcpy(nmi_seen, snes.wram + 0x10, sizeof nmi_seen);
+    return n;
 }
 
 static void setup(void) {
@@ -144,12 +165,29 @@ int main(void) {
     snes_state_save(s); snes_frame(); snes_frame(); snes_state_save(s2);
     ok = snes_state_load(s, snes_state_size()); snes_frame(); snes_frame(); snes_state_save(s);
     check("save states go on the same way", ok && !memcmp(s, s2, snes_state_size()));
+    w(0x21E0, 0x12); w(0x21FF, 0x34);
+    check("32 bytes of memory for added code", r(0x21E0) == 0x12 && r(0x21FF) == 0x34);
+    ext_setting[1] = 3;
+    check("settings from the core options, $FF for default", r(0x21D2) == 0xFF && r(0x21D3) == 3);
+    ext_setting[1] = 0xFF;
+    w(0x21D6, 18); w(0x21D7, 0); w(0x21D8, 0x22); w(0x21D9, 1); ext.charge = 0;
+    w(0x21DA, 0x55); w(0x21DB, 0x55);
+    check("take adds the first preset, whatever is written", ext.charge == 18);
+    w(0x21DC, 0); w(0x21DD, 0);
+    check("and the second", ext.charge == 18 + 0x122);
+    ext.charge = 0;
     w(0x21DF, 0);
     check("closed again by 0", r(0x21DF) != X_VERSION);
     free(s); free(s2); snes_unload();
 
-    uint16_t plain = count_one_frame(0, 0), exact = count_one_frame(1, 56 - 32), none = count_one_frame(1, 0);
-    check("added banks cost nothing and the charge gives back the replaced time exactly", plain == exact && none > plain);
+    uint8_t plain_nmi[64], exact_nmi[64];
+    uint16_t plain = count_one_frame(0, 0, 1); memcpy(plain_nmi, nmi_seen, 64);
+    uint16_t exact = count_one_frame(1, 56, 4); memcpy(exact_nmi, nmi_seen, 64);
+    uint16_t none = count_one_frame(1, 0, 1);
+    count_one_frame(1, 56, 1);
+    check("added banks and the jump into them cost nothing, the charge gives back the replaced time exactly", plain == exact && none > plain);
+    check("interrupts come where the charges are, as they would have", !memcmp(plain_nmi, exact_nmi, 64) && plain_nmi[2]);
+    check("(and the test can tell: one charge for all four lets an NMI see Y late)", memcmp(plain_nmi, nmi_seen, 64));
     snes_unload();
     printf("%s\n", bad ? "FAILED" : "all fine");
     return bad != 0;

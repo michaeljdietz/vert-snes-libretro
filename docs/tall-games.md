@@ -19,10 +19,16 @@ Write `V`, then `S` to `$21DF`. Before that the core is a plain Super NES, so a 
 | `$21C8`-`$21CB` | added lines of BG1-BG4 | bits 0-1: 0 the map goes round as on the console, 1 nothing, 2 the map in the second 64 KB. bit 2: use that map on all lines. bit 3: its tiles are in the second 64 KB too |
 | `$21CC`-`$21CF` | second map of BG1-BG4 | place and size, like `$2107`-`$210A` |
 | `$21D0`-`$21D1` | charge | low, then high: writing the high byte adds that many master clocks to the time used. For added code that must take exactly as long as the instructions it replaced |
+| `$21D2`-`$21D5` | settings | read only: the core options "Setting 1" to "Setting 4 for the game", 0-15, or `$FF` where the player left the default. RetroPie and RetroArch keep them per game |
+| `$21D6`-`$21D9` | presets | two amounts of master clocks, each low then high, for the take registers |
+| `$21DA`, `$21DC` | take | writing anything adds the first (`$21DA`) or second (`$21DC`) preset amount. `STA` changes no register and no flag, so added code can charge with everything exactly as the game left it |
+| `$21E0`-`$21FF` | patch memory | 32 bytes for added code, kept in save states. Reach them with long addresses (`$0021E0`), which work whatever the data bank is |
 | `$21DF` | key | see above; reads the version, 2 |
 
 ## Added code that takes no time
-A game whose file ends with the 16 bytes `VERTSNES`, the number of its first added bank, then 7 zero bytes, runs every instruction fetched from that bank on (up to bank `$7D`, and its mirror from `$80`) in free time, the jump back into the game's own code included. Only the jump into it costs time. Together with the charge register, a patch can take exactly as long as the instructions it replaced, so the game keeps its timing to the master clock: same random numbers, same sound, same frames. Works from power-on, before the registers are opened.
+A game whose file ends with the 16 bytes `VERTSNES`, the number of its first added bank, then 7 zero bytes, runs every instruction fetched from that bank on (up to bank `$7D`, and its mirror from `$80`) in free time: the `JML` into it, the added code and the jump back all take no time. The added code then gives back, with the charge or take registers, exactly the time of the game's own instructions it replaced, one charge for each, so the game keeps its timing to the master clock: same random numbers, same sound, same frames. Works from power-on, before the registers are opened.
+
+Interrupts wait while added code runs, except right after a charge: an NMI or IRQ that became due during that time comes there, just as it would have come after the replaced instruction that took that time. Charge with a take register, after putting the game's registers and flags back as they were, and the interrupt also sees what it would have seen. Added code should also leave the game's stack alone and put back every flag the next game instruction doesn't set itself (carry and overflow, after an `LDA`): the game may use them later.
 
 ## Good to know
 - **Maps.** A layer 256 lines high repeats in the tall picture. Put a copy 512 lines high into the second 64 KB and keep it up to date with free time.

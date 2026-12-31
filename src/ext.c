@@ -4,6 +4,7 @@
 
 ext_t ext;
 uint8_t ext_free_bank;
+uint8_t ext_setting[4] = { 0xFF, 0xFF, 0xFF, 0xFF };
 
 void ext_reset(void) {
     memset(&ext, 0, sizeof ext);
@@ -20,6 +21,8 @@ uint8_t ext_read(uint8_t reg) {
     case X_VMBANK: return ext.vmbank;
     case X_KEY:    return X_VERSION;
     }
+    if (reg >= X_SETTING && reg < X_SETTING + 4) return ext_setting[reg - X_SETTING];
+    if (reg >= X_RAM) return ext.ram[reg - X_RAM];
     return bus.open;
 }
 
@@ -41,8 +44,15 @@ void ext_write(uint8_t reg, uint8_t v) {
     case X_OAMY:   ext.oamy[ext.oamidx] = v; ext.oamidx = (ext.oamidx + 1) & 127; break;
     case X_CHARGE:     ext.charge_lo = v; break;
     case X_CHARGE + 1: ext.charge += ext.charge_lo | v << 8; break;
+    case X_PRESET:     ext.preset[0] = (ext.preset[0] & 0xFF00) | v; break;
+    case X_PRESET + 1: ext.preset[0] = (ext.preset[0] & 0x00FF) | v << 8; break;
+    case X_PRESET + 2: ext.preset[1] = (ext.preset[1] & 0xFF00) | v; break;
+    case X_PRESET + 3: ext.preset[1] = (ext.preset[1] & 0x00FF) | v << 8; break;
+    case X_TAKE:       ext.charge += ext.preset[0]; break;
+    case X_TAKE + 2:   ext.charge += ext.preset[1]; break;
     default:
-        if (reg >= X_BGBAND && reg < X_BGBAND + 4) ext.band[reg - X_BGBAND] = v;
+        if (reg >= X_RAM) ext.ram[reg - X_RAM] = v;
+        else if (reg >= X_BGBAND && reg < X_BGBAND + 4) ext.band[reg - X_BGBAND] = v;
         else if (reg >= X_BGBSC && reg < X_BGBSC + 4) ext.bsc[reg - X_BGBSC] = v;
     }
 }

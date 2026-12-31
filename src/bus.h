@@ -22,6 +22,10 @@ extern bus_t bus;
 uint8_t bus_read_slow(uint32_t addr);
 void    bus_write_slow(uint32_t addr, uint8_t v);
 
+static inline uint8_t bus_peek(uint32_t addr) {            /* no time, no side effects; 0 where not plain memory */
+    uint8_t *m = bus.rd[(addr >> 12) & 0xFFF];
+    return m ? m[addr & 0xFFF] : 0;
+}
 static inline uint8_t bus_read(uint32_t addr) {
     uint32_t page = (addr >> 12) & 0xFFF;
     uint8_t *m = bus.rd[page];

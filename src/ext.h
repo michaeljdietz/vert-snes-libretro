@@ -22,6 +22,10 @@ enum {
     X_BGBAND = 0xC8,          /* four: B_* below, BG1 to BG4 */
     X_BGBSC = 0xCC,           /* four: map place and size like $2107-$210A, in the second 64 KB */
     X_CHARGE = 0xD0,          /* two, low then high: writing the high byte adds that many master clocks */
+    X_SETTING = 0xD2,         /* four, read only: core options "Setting 1-4 for the game", 0-15, or $FF for default */
+    X_PRESET = 0xD6,          /* two amounts, each low then high, for X_TAKE */
+    X_TAKE = 0xDA,            /* write anything: adds the first preset amount of clocks; X_TAKE + 2 the second */
+    X_RAM = 0xE0,             /* to $21FF: 32 bytes of memory for the game's added code, kept in save states */
     X_KEY = 0xDF              /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
 };
 #define X_VERSION 2
@@ -45,13 +49,18 @@ typedef struct {
     uint8_t oamy[128];
     uint8_t charge_lo;
     uint16_t charge;          /* clocks still to add, see X_CHARGE */
+    uint16_t preset[2];       /* X_PRESET */
+    uint8_t ram[32];          /* X_RAM */
 } ext_t;
+extern uint8_t ext_setting[4];         /* from the core options, read through X_SETTING */
 
 /* Added code that costs nothing: a game whose file ends with the 16-byte footer
  *   "VERTSNES", first added bank, 7 bytes 0
  * runs every instruction fetched from that bank on (up to $7D, and mirrors at $80+) in free time, the jump
- * back into the game's own code included. With X_CHARGE it gives back exactly the time of the original
- * instructions it replaced, so the game keeps its timing to the master clock. */
+ * back into the game's own code included, and so does the JML into it. With X_CHARGE or X_TAKE it gives back
+ * exactly the time of the original instructions it replaced, so the game keeps its timing to the master clock.
+ * Interrupts wait in added code, except right after a charge: there they come as they would have after the
+ * replaced instruction that took that time. X_TAKE leaves registers and flags alone, so they match too. */
 #define FOOTER_LEN 16
 extern uint8_t ext_free_bank;          /* 0: none; set by snes_load from the footer */
 

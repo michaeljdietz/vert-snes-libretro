@@ -1,7 +1,9 @@
+#include <stdlib.h>
 /* libretro_core.c: what RetroArch talks to */
 #include <string.h>
 #include "libretro.h"
 #include "snes.h"
+#include "ext.h"
 #include "ppu.h"
 #include "apu.h"
 
@@ -19,6 +21,10 @@ static int  flip_allowed, flipped, flip_held, view_option;
 static const struct retro_variable options[] = {
     { "vertsnes_view", "Picture; tall when the game is made for it|tall for every game|original" },
     { "vertsnes_view_flip", "Select + Up switches between tall and original; disabled|enabled" },
+    { "vertsnes_setting_1", "Setting 1 for the game (see the game's guide); default|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15" },
+    { "vertsnes_setting_2", "Setting 2 for the game; default|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15" },
+    { "vertsnes_setting_3", "Setting 3 for the game; default|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15" },
+    { "vertsnes_setting_4", "Setting 4 for the game; default|0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15" },
     { 0, 0 }
 };
 
@@ -31,6 +37,11 @@ static void read_options(void) {
     const char *v = option("vertsnes_view");
     view_option = !strcmp(v, "original") ? VIEW_ORIGINAL : !strcmp(v, "tall for every game") ? VIEW_TALL : VIEW_AUTO;
     flip_allowed = !strcmp(option("vertsnes_view_flip"), "enabled");
+    for (int i = 0; i < 4; i++) {
+        char key[] = "vertsnes_setting_0"; key[17] = (char)('1' + i);
+        const char *s = option(key);
+        ext_setting[i] = *s >= '0' && *s <= '9' ? (uint8_t)atoi(s) : 0xFF;
+    }
     if (!flip_allowed) flipped = 0;
 }
 

@@ -247,6 +247,8 @@ static void events(void) {
     }
 }
 
+static int sync_point;                                         /* added code just charged time: an interrupt may come here */
+
 void snes_frame(void) {
     int free_steps = 0;
     snes.frame_done = 0;
@@ -256,14 +258,24 @@ void snes_frame(void) {
         while (bus.clock < next_event) {
             int bank = cpu.pbr & 0x7F;
             int added = ext_free_bank && bank >= ext_free_bank && bank < 0x7E;
-            if (!bus.free_time && !added) cpu_step();
-            else {
+            if (!bus.free_time && !added) {
                 uint32_t c = bus.clock;
+                int jml = ext_free_bank && !(cpu.nmi || (cpu.irq && !(cpu.p & 0x04))) && bus_peek((uint32_t)cpu.pbr << 16 | cpu.pc) == 0x5C;
                 cpu_step();
-                bus.clock = c;
+                if (jml && (cpu.pbr & 0x7F) >= ext_free_bank && (cpu.pbr & 0x7F) < 0x7E) bus.clock = c;   /* the jump into added code is free too */
+            } else {
+                uint32_t c = bus.clock;
+                uint8_t nmi = cpu.nmi, irq = cpu.irq;
+                int hold = added && !sync_point;                  /* interrupts only where the added code charged time */
+                int taken = added && !hold && (nmi || (irq && !(cpu.p & 0x04)));
+                if (hold) cpu.nmi = cpu.irq = 0;
+                cpu_step();
+                if (hold) { cpu.nmi |= nmi; cpu.irq |= irq; }
+                if (!taken) bus.clock = c;                       /* an interrupt costs what it always does */
                 if (bus.free_time && ++free_steps > 400000) bus.free_time = 0;   /* a game that forgot to switch it off */
             }
-            if (ext.charge) { bus.clock += ext.charge; ext.charge = 0; }
+            sync_point = 0;
+            if (ext.charge) { bus.clock += ext.charge; ext.charge = 0; sync_point = 1; }
         }
         events();
     }
@@ -279,7 +291,7 @@ static uint8_t bbus_read(uint8_t reg) {
     if (reg < 0x40) return ppu_read(reg);
     if (reg < 0x80) { apu_sync(); return apu_port_read(reg & 3); }
     if (reg == 0x80) { uint8_t v = snes.wram[snes.wmadd]; snes.wmadd = (snes.wmadd + 1) & (WRAM_SIZE - 1); return v; }
-    if (reg >= 0xC0 && reg < 0xE0) return ext_read(reg);
+    if (reg >= 0xC0) return ext_read(reg);
     return bus.open;
 }
 
@@ -292,7 +304,7 @@ static void bbus_write(uint8_t reg, uint8_t v) {
     case 0x82: snes.wmadd = (snes.wmadd & 0x100FF) | v << 8; return;
     case 0x83: snes.wmadd = (snes.wmadd & 0x0FFFF) | (v & 1) << 16; return;
     }
-    if (reg >= 0xC0 && reg < 0xE0) ext_write(reg, v);
+    if (reg >= 0xC0) ext_write(reg, v);
 }
 
 static uint8_t dma_reg_read(uint16_t o) {
