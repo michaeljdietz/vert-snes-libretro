@@ -117,13 +117,14 @@ bool retro_load_game_special(unsigned t, const struct retro_game_info *g, size_t
 void retro_unload_game(void) { snes_unload(); }
 void retro_reset(void) { snes_reset(); }
 
+#define MEMORY_ADDED_BANK 0x102u   /* the added banks' 8 KB of memory ($6000-$7FFF), for tests and tools */
 void *retro_get_memory_data(unsigned id) {
     return id == RETRO_MEMORY_SAVE_RAM ? (void *)snes.sram : id == RETRO_MEMORY_SYSTEM_RAM ? (void *)snes.wram
-         : id == RETRO_MEMORY_VIDEO_RAM ? (void *)ppu.vram : 0;
+         : id == RETRO_MEMORY_VIDEO_RAM ? (void *)ppu.vram : id == MEMORY_ADDED_BANK ? (void *)snes.pram : 0;
 }
 size_t retro_get_memory_size(unsigned id) {
     return id == RETRO_MEMORY_SAVE_RAM ? snes_sram_size() : id == RETRO_MEMORY_SYSTEM_RAM ? sizeof snes.wram
-         : id == RETRO_MEMORY_VIDEO_RAM ? 0x10000 : 0;
+         : id == RETRO_MEMORY_VIDEO_RAM ? 0x10000 : id == MEMORY_ADDED_BANK ? sizeof snes.pram : 0;
 }
 
 size_t retro_serialize_size(void) { return snes_state_size(); }

@@ -27,6 +27,7 @@ typedef struct {
     uint32_t apu_clock; uint64_t apu_rest;
     uint8_t  frame_done, lag;
     uint8_t  wram[WRAM_SIZE], sram[SRAM_MAX];
+    uint8_t  pram[0x2000];                              /* added-bank memory: $6000-$7FFF of the added banks */
 } snes_t;
 
 extern snes_t snes;

@@ -471,6 +471,9 @@ static void map_memory(void) {
         if (b == 0x7E || b == 0x7F) { bus.rd[page] = bus.wr[page] = &snes.wram[(b & 1) << 16 | o]; continue; }
         if (system && p < 2) { bus.rd[page] = bus.wr[page] = &snes.wram[o]; continue; }
         if (system && p < 6) continue;
+        if (system && p < 8 && ext_free_bank && low >= ext_free_bank) {     /* added-bank memory, only for added code */
+            bus.rd[page] = bus.wr[page] = &snes.pram[(p - 6) << 12]; continue;
+        }
         if (hirom) {
             if (p >= 8 || !system) bus.rd[page] = rom + rom_at((low & 0x3F) << 16 | o);
             else if ((low & 0x20) && sram_size >= 0x1000)
@@ -520,6 +523,7 @@ int snes_load(const uint8_t *data, size_t size) {
 void snes_reset(void) {
     memset(&snes, 0, offsetof(snes_t, wram));
     memset(snes.wram, 0x55, sizeof snes.wram);
+    memset(snes.pram, 0, sizeof snes.pram);
     snes.wrio = 0xFF;
     snes.htime = snes.vtime = 0x1FF;
     for (int i = 0; i < 8; i++) memset(&snes.dma[i], 0xFF, offsetof(dma_t, dead));

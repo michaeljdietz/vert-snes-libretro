@@ -185,6 +185,12 @@ int main(void) {
     uint16_t exact = count_one_frame(1, 56, 4); memcpy(exact_nmi, nmi_seen, 64);
     uint16_t none = count_one_frame(1, 0, 1);
     count_one_frame(1, 56, 1);
+    bus_write(0x016000, 0x5A); bus_write(0x017FFF, 0xA5); bus_write(0x006000, 0x77);
+    check("added-bank memory: $6000-$7FFF of an added bank is memory, the same in its mirror",
+          bus_read(0x016000) == 0x5A && bus_read(0x817FFF) == 0xA5 && bus_read(0x816000) == 0x5A);
+    check("(not in the game's own banks)", bus_read(0x006000) != 0x77);
+    { size_t n = snes_state_size(); uint8_t *st = malloc(n); snes_state_save(st); bus_write(0x016000, 0);
+      check("and it is kept in save states", snes_state_load(st, n) && bus_read(0x016000) == 0x5A); free(st); }
     check("added banks and the jump into them cost nothing, the charge gives back the replaced time exactly", plain == exact && none > plain);
     check("interrupts come where the charges are, as they would have", !memcmp(plain_nmi, exact_nmi, 64) && plain_nmi[2]);
     check("(and the test can tell: one charge for all four lets an NMI see Y late)", memcmp(plain_nmi, nmi_seen, 64));
