@@ -166,7 +166,7 @@ static void hdma_line(void) {
 
 /* ---------------------------------------------------------------- the picture */
 
-static struct { int tall, top, bottom, hdma, offset; } view;      /* offset: picture row of the console's first line */
+static struct { int tall, top, bottom, hdma, offset, lift; } view;      /* offset: picture row of the console's first line */
 
 static void picture_begin(void) {
     int h = ppu_height();
@@ -181,6 +181,8 @@ static void picture_begin(void) {
     }
     view.hdma = asked && (ext.ctrl & T_HDMA) ? 1 : 0;              /* the tables are long even if nobody sees it */
     view.offset = (TALL_H - view.top - h - view.bottom) / 2 + view.top;
+    ppu_view_top = view.top;
+    ppu_lift = 0;
     memset(snes_picture, 0, sizeof snes_picture);
 }
 
@@ -188,10 +190,15 @@ static void picture_row(int row) { ppu_line(row, snes_picture + (view.offset + r
 
 /* Added lines look like their neighbour: they are drawn together with the console's first and last line, with the
  * same scroll values and so on. With T_HDMA the tables go on through all lines that the game asked for instead */
+/* X_LIFT, taken at the first line for the whole frame: the lifted rows at the top of the picture are drawn together with
+ * the console's line they show, with its setup (a HUD whose colors or scroll HDMA changes line by line stays right) */
+static void lift_begin(void) { view.lift = ppu_lift = ext.lift && view.top >= ext.lift ? ext.lift : 0; }
+
 static void draw(void) {
     int h = ppu_height(), row = snes.line - 1;
     if (row < 0 || row >= h) return;
-    if (row == 0 && !view.hdma) for (int r = -view.top; r < 0; r++) picture_row(r);
+    if (row == 0 && !view.hdma) { lift_begin(); for (int r = -view.top + view.lift; r < 0; r++) picture_row(r); }
+    if (row < view.lift) picture_row(row - view.top);
     picture_row(row);
     if (row == h - 1 && !view.hdma) for (int r = h; r < h + view.bottom; r++) picture_row(r);
 }
@@ -199,8 +206,10 @@ static void draw(void) {
 static void hdma(void) {
     int h = ppu_height();
     if (snes.line > h) return;
-    if (snes.line == 0 && view.hdma)
-        for (int r = -ext.padtop; r < 0; r++) { hdma_line(); if (r >= -view.top) picture_row(r); }
+    if (snes.line == 0 && view.hdma) {
+        lift_begin();
+        for (int r = -ext.padtop; r < 0; r++) { hdma_line(); if (r >= -view.top + view.lift) picture_row(r); }
+    }
     hdma_line();
     if (snes.line == h && view.hdma)
         for (int r = 0; r < ext.padbot; r++) { if (r < view.bottom) picture_row(h + r); hdma_line(); }
@@ -291,7 +300,7 @@ static uint8_t bbus_read(uint8_t reg) {
     if (reg < 0x40) return ppu_read(reg);
     if (reg < 0x80) { apu_sync(); return apu_port_read(reg & 3); }
     if (reg == 0x80) { uint8_t v = snes.wram[snes.wmadd]; snes.wmadd = (snes.wmadd + 1) & (WRAM_SIZE - 1); return v; }
-    if (reg >= 0xC0) return ext_read(reg);
+    if (reg >= 0xC0 || reg == X_LIFT) return ext_read(reg);
     return bus.open;
 }
 
@@ -304,7 +313,7 @@ static void bbus_write(uint8_t reg, uint8_t v) {
     case 0x82: snes.wmadd = (snes.wmadd & 0x100FF) | v << 8; return;
     case 0x83: snes.wmadd = (snes.wmadd & 0x0FFFF) | (v & 1) << 16; return;
     }
-    if (reg >= 0xC0) ext_write(reg, v);
+    if (reg >= 0xC0 || reg == X_LIFT) ext_write(reg, v);
 }
 
 static uint8_t dma_reg_read(uint16_t o) {

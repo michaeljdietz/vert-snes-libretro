@@ -126,6 +126,26 @@ int main(void) {
     check("band scroll on the added lines only", at(230, 128) == rgb(GREEN) && at(231, 128) == rgb(RED) && at(238, 128) == rgb(RED) && at(239, 128) == rgb(GREEN) && at(0, 128) == rgb(RED) && ext.bvofs[0] == 280 && ext.bsidx == 4);
     w(0x21C8, B_BLANK);
 
+    vram(0x0400, 3, 0x20);                                       /* the console map's first row blue: a HUD, lines 0-7 */
+    w(0x21C8, B_BLANK | B_LIFT); w(0x21BF, 8); show();
+    check("lift: the HUD's lines at the top of the picture, the added lines below them as before",
+          at(-60, 128) == rgb(BLUE) && at(-54, 128) == rgb(BLUE) && at(-53, 128) == rgb(RED) && at(-52, 128) == 0 && at(-1, 128) == 0
+          && r(0x21BF) == 8);                                    /* line 7 shows the map's line 8, as on the console */
+    check("lift: the console's own first lines draw the layer as added lines (here: blank)",
+          at(0, 128) == 0 && at(7, 128) == 0 && at(8, 128) == rgb(RED) && at(223, 128) == rgb(RED) && at(224, 128) == 0);
+    w(0x21C8, B_MAP | B_SCROLL | B_LIFT); show();                /* band scroll still 280: the second map's row 35, green */
+    check("lift: and with the band's map and scroll there", at(0, 128) == rgb(GREEN) && at(7, 128) == rgb(GREEN) && at(-60, 128) == rgb(BLUE) && at(8, 128) == rgb(RED));
+    w(0x21C8, B_BLANK); show();
+    check("lift: only the layers marked B_LIFT", at(0, 128) == rgb(BLUE) && at(-60, 128) == 0);
+    w(0x21C8, B_BLANK | B_LIFT); w(0x21C1, 4); show();
+    check("lift: nothing moves when fewer added lines show above",                 /* 4 above, 60 below: centered */
+          snes_picture[(32 + 0) * 256 + 128] == rgb(BLUE) && snes_picture[(32 - 4) * 256 + 128] == 0);
+    w(0x21C1, 60); w(0x21DC, 0); w(0x21DD, 0); show();             /* a 16-bit STA to take 2 doesn't reach it */
+    check("lift: not touched by a 16-bit write to the take registers", at(-60, 128) == rgb(BLUE) && at(0, 128) == 0);
+    snes_view = VIEW_ORIGINAL; show();
+    check("lift: nor on the console's own 224 lines", at(0, 128) == rgb(BLUE) && at(6, 128) == rgb(BLUE));
+    snes_view = VIEW_AUTO; w(0x21BF, 0); w(0x21C8, B_BLANK); vram(0x0400, 1, 0x20);
+
     sprite(0, 40, 220, 0); sprite(1, 60, 224, 0); sprite(2, 80, 252, 0); sprite(3, 100, 240, 0); show();
     check("sprites on both edges are completed", at(220, 40) == rgb(WHITE) && at(227, 40) == rgb(WHITE) && at(228, 40) == 0 && at(-4, 80) == rgb(WHITE) && at(3, 80) == rgb(WHITE) && at(-5, 80) == 0);
     check("parked sprites stay hidden", at(224, 60) == 0 && at(240, 100) == 0 && at(-16, 100) == 0);

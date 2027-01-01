@@ -422,11 +422,19 @@ static const uint8_t obj_order[9][4] = {
 };
 static const uint8_t bg_planes[8][4] = { {2,2,2,2}, {4,4,2,0}, {4,4,0,0}, {8,4,0,0}, {8,2,0,0}, {4,2,0,0}, {4,0,0,0}, {8,0,0,0} };
 
+int ppu_view_top, ppu_lift;
+
 void ppu_line(int row, uint32_t *out) {
     if (ppu.inidisp & 0x80) { memset(out, 0, W * 4); return; }
     static uint32_t main_[W], sub_[W];
     int mode = ppu.bgmode & 7, table = mode == 1 && (ppu.bgmode & 8) ? 8 : mode;
     int added = row < 0 || row >= ppu_height(), v = row + 1;
+    /* X_LIFT: the first lines of the layers marked B_LIFT (a HUD) are drawn on the top lines of the tall picture (snes.c
+     * draws each of those rows together with the console's line it shows, so with that line's setup), and on the
+     * console's own first lines these layers are drawn as on the added lines (band mode and band scroll). Only while at
+     * least that many added lines show above. */
+    int lift = ppu_lift;
+    int lift_new = lift && row >= -ppu_view_top && row < lift - ppu_view_top, lift_old = lift && row >= 0 && row < lift;
     int blend = (mode == 5 || mode == 6 || (ppu.setini & 8));     /* 512 pixels: shown as the mix of both screens */
     int math = ppu.cgadsub & 0x3F, use_sub = (ppu.cgwsel & 2) != 0, need_sub = (math && use_sub) || blend;
     uint8_t in[W], clip[W];
@@ -443,8 +451,13 @@ void ppu_line(int row, uint32_t *out) {
             shown = obj_line(row, o);
         } else {
             uint32_t o[2] = { (uint32_t)bg_order[table][n * 2] << 24, (uint32_t)bg_order[table][n * 2 + 1] << 24 };
-            if (mode == 7) shown = (n == 0 || (n == 1 && (ppu.setini & 0x40))) && mode7_line(n, v, added, o);
-            else shown = bg_planes[mode][n] && bg_line(n, bg_planes[mode][n], mode == 0 ? n * 32 : 0, v, added, o);
+            int a = added, lv = v;
+            if (ext.band[n] & B_LIFT) {
+                if (lift_new) { a = 0; lv = row + ppu_view_top + 1; }
+                else if (lift_old) a = 1;
+            }
+            if (mode == 7) shown = (n == 0 || (n == 1 && (ppu.setini & 0x40))) && mode7_line(n, lv, a, o);
+            else shown = bg_planes[mode][n] && bg_line(n, bg_planes[mode][n], mode == 0 ? n * 32 : 0, lv, a, o);
         }
         if (!shown) continue;
         int win = ((ppu.tmw | ppu.tsw) >> n) & 1 && window(n, in);

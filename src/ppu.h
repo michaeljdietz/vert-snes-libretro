@@ -22,6 +22,8 @@ typedef struct {
 } ppu_t;
 
 extern ppu_t ppu;
+extern int ppu_view_top;                /* added lines shown above the console's first line, set by snes.c each frame */
+extern int ppu_lift;                    /* X_LIFT as taken for this frame (0 when fewer added lines show above) */
 void    ppu_reset(void);
 uint8_t ppu_read(uint8_t reg);
 void    ppu_write(uint8_t reg, uint8_t v);

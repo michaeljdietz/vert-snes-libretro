@@ -30,7 +30,11 @@ enum {
     X_SPEED = 0xDE,           /* read only: 1 while banks $80-$FF run fast ($420D bit 0), for added code that charges
                                  back the time of the game's instructions it replaced there */
     X_RAM = 0xE0,             /* to $21FF: 32 bytes of memory for the game's added code, kept in save states */
-    X_KEY = 0xDF              /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
+    X_KEY = 0xDF,             /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
+    X_LIFT = 0xBF             /* $21BF, just below the block: lines lifted. 0 off; else a game's first lines on the layers
+                                 marked B_LIFT (a HUD) show at the top of the tall picture, and on those lines of its own
+                                 these layers draw as added lines. Not in the block because a 16-bit STA to the take
+                                 registers also writes $21DB and $21DD */
 };
 #define X_VERSION 2
 
@@ -45,6 +49,7 @@ enum {
 #define B_MAP      2          /*   the map at X_BGBSC */
 #define B_ALL      0x04       /* with B_MAP: use that map on every line, not only on the added ones */
 #define B_TILES    0x08       /* with B_MAP: its tiles are in the second 64 KB as well */
+#define B_LIFT     0x20       /* this layer is the HUD that X_LIFT moves to the top of the tall picture */
 #define B_SCROLL   0x10       /* on the added lines, scroll by X_BSCROLL's values instead of $210D-$2114 (a game that
                                  changes a layer's setup partway down the screen: the lines above see the first setup) */
 
@@ -54,6 +59,7 @@ typedef struct {
     uint8_t band[4], bsc[4];
     uint8_t bsidx;
     uint16_t bhofs[4], bvofs[4];  /* X_BSCROLL */
+    uint8_t lift;             /* X_LIFT */
     uint8_t oamy[128];
     uint8_t charge_lo;
     uint16_t charge;          /* clocks still to add, see X_CHARGE */

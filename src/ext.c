@@ -20,6 +20,7 @@ uint8_t ext_read(uint8_t reg) {
     case X_PADTOP: return ext.padtop;
     case X_PADBOT: return ext.padbot;
     case X_VMBANK: return ext.vmbank;
+    case X_LIFT:   return ext.lift;
     case X_KEY:    return X_VERSION;
     case X_SPEED:  return snes.memsel & 1;
     }
@@ -45,6 +46,7 @@ void ext_write(uint8_t reg, uint8_t v) {
     case X_OAMIDX: ext.oamidx = v & 127; break;
     case X_OAMY:   ext.oamy[ext.oamidx] = v; ext.oamidx = (ext.oamidx + 1) & 127; break;
     case X_BSIDX:  ext.bsidx = v & 15; break;
+    case X_LIFT:   ext.lift = v > TALL_PAD_MAX ? TALL_PAD_MAX : v; break;
     case X_BSCROLL: {
         int n = ext.bsidx >> 2, k = ext.bsidx & 3;
         uint16_t *w = k < 2 ? &ext.bhofs[n] : &ext.bvofs[n];
