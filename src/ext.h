@@ -19,12 +19,16 @@ enum {
     X_VMBANK,                 /* 1: $2116-$2119 and $2139 reach the second 64 KB of video memory */
     X_OAMIDX,                 /* sprite number for X_OAMY */
     X_OAMY,                   /* high byte of that sprite's Y, signed; the number goes up by itself */
+    X_BSIDX,                  /* band scroll number for X_BSCROLL: 4 per background (HOFS low, high, VOFS low, high) */
     X_BGBAND = 0xC8,          /* four: B_* below, BG1 to BG4 */
     X_BGBSC = 0xCC,           /* four: map place and size like $2107-$210A, in the second 64 KB */
     X_CHARGE = 0xD0,          /* two, low then high: writing the high byte adds that many master clocks */
     X_SETTING = 0xD2,         /* four, read only: core options "Setting 1-4 for the game", 0-15, or $FF for default */
     X_PRESET = 0xD6,          /* two amounts, each low then high, for X_TAKE */
     X_TAKE = 0xDA,            /* write anything: adds the first preset amount of clocks; X_TAKE + 2 the second */
+    X_BSCROLL = 0xDB,         /* band scroll byte (see X_BSIDX, B_SCROLL); the number goes up by itself */
+    X_SPEED = 0xDE,           /* read only: 1 while banks $80-$FF run fast ($420D bit 0), for added code that charges
+                                 back the time of the game's instructions it replaced there */
     X_RAM = 0xE0,             /* to $21FF: 32 bytes of memory for the game's added code, kept in save states */
     X_KEY = 0xDF              /* write 'V', 'S' to open, 0 to close and forget everything; read: X_VERSION */
 };
@@ -41,11 +45,15 @@ enum {
 #define B_MAP      2          /*   the map at X_BGBSC */
 #define B_ALL      0x04       /* with B_MAP: use that map on every line, not only on the added ones */
 #define B_TILES    0x08       /* with B_MAP: its tiles are in the second 64 KB as well */
+#define B_SCROLL   0x10       /* on the added lines, scroll by X_BSCROLL's values instead of $210D-$2114 (a game that
+                                 changes a layer's setup partway down the screen: the lines above see the first setup) */
 
 typedef struct {
     uint8_t open, key;        /* unlocked; last byte written to X_KEY */
     uint8_t ctrl, padtop, padbot, vmbank, oamidx;
     uint8_t band[4], bsc[4];
+    uint8_t bsidx;
+    uint16_t bhofs[4], bvofs[4];  /* X_BSCROLL */
     uint8_t oamy[128];
     uint8_t charge_lo;
     uint16_t charge;          /* clocks still to add, see X_CHARGE */

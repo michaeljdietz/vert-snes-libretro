@@ -1,6 +1,7 @@
 #include <string.h>
 #include "ext.h"
 #include "bus.h"
+#include "snes.h"
 
 ext_t ext;
 uint8_t ext_free_bank;
@@ -20,6 +21,7 @@ uint8_t ext_read(uint8_t reg) {
     case X_PADBOT: return ext.padbot;
     case X_VMBANK: return ext.vmbank;
     case X_KEY:    return X_VERSION;
+    case X_SPEED:  return snes.memsel & 1;
     }
     if (reg >= X_SETTING && reg < X_SETTING + 4) return ext_setting[reg - X_SETTING];
     if (reg >= X_RAM) return ext.ram[reg - X_RAM];
@@ -42,6 +44,14 @@ void ext_write(uint8_t reg, uint8_t v) {
     case X_VMBANK: ext.vmbank = v & 1; break;
     case X_OAMIDX: ext.oamidx = v & 127; break;
     case X_OAMY:   ext.oamy[ext.oamidx] = v; ext.oamidx = (ext.oamidx + 1) & 127; break;
+    case X_BSIDX:  ext.bsidx = v & 15; break;
+    case X_BSCROLL: {
+        int n = ext.bsidx >> 2, k = ext.bsidx & 3;
+        uint16_t *w = k < 2 ? &ext.bhofs[n] : &ext.bvofs[n];
+        *w = (k & 1) ? (uint16_t)((*w & 0x00FF) | (v & 3) << 8) : (uint16_t)((*w & 0x0300) | v);
+        ext.bsidx = (ext.bsidx + 1) & 15;
+        break;
+    }
     case X_CHARGE:     ext.charge_lo = v; break;
     case X_CHARGE + 1: ext.charge += ext.charge_lo | v << 8; break;
     case X_PRESET:     ext.preset[0] = (ext.preset[0] & 0xFF00) | v; break;

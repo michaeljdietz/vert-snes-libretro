@@ -16,13 +16,16 @@ Write `V`, then `S` to `$21DF`. Before that the core is a plain Super NES, so a 
 | `$21C4` | memory bank | 1: `$2116`-`$2119` and `$2139`-`$213A` reach the second 64 KB of picture memory |
 | `$21C5` | sprite number | for the next one |
 | `$21C6` | sprite Y, high byte | signed; the number then goes up by one |
-| `$21C8`-`$21CB` | added lines of BG1-BG4 | bits 0-1: 0 the map goes round as on the console, 1 nothing, 2 the map in the second 64 KB. bit 2: use that map on all lines. bit 3: its tiles are in the second 64 KB too |
+| `$21C8`-`$21CB` | added lines of BG1-BG4 | bits 0-1: 0 the map goes round as on the console, 1 nothing, 2 the map in the second 64 KB. bit 2: use that map on all lines. bit 3: its tiles are in the second 64 KB too. bit 4: on the added lines, scroll by the band scroll (`$21C7`, `$21DB`) instead of `$210D`-`$2114` |
+| `$21C7` | band scroll number | for `$21DB`: 4 per background, BG1 first: HOFS low, high, VOFS low, high |
+| `$21DB` | band scroll | the byte; the number then goes up by one. For a layer whose setup the game changes partway down the screen (a HUD at the top on the same layer): the lines above see the setup of line 0, and this gives them the scroll of the rest |
 | `$21CC`-`$21CF` | second map of BG1-BG4 | place and size, like `$2107`-`$210A` |
 | `$21D0`-`$21D1` | charge | low, then high: writing the high byte adds that many master clocks to the time used. For added code that must take exactly as long as the instructions it replaced |
 | `$21D2`-`$21D5` | settings | read only: the core options "Setting 1" to "Setting 4 for the game", 0-15, or `$FF` where the player left the default. RetroPie and RetroArch keep them per game |
 | `$21D6`-`$21D9` | presets | two amounts of master clocks, each low then high, for the take registers |
 | `$21DA`, `$21DC` | take | writing anything adds the first (`$21DA`) or second (`$21DC`) preset amount. `STA` changes no register and no flag, so added code can charge with everything exactly as the game left it |
 | `$21E0`-`$21FF` | patch memory | 32 bytes for added code, kept in save states. Reach them with long addresses (`$0021E0`), which work whatever the data bank is |
+| `$21DE` | ROM speed | read only: 1 while banks `$80`-`$FF` run fast (the game's `$420D` bit 0). A game may switch it now and then; added code that charges back the time of replaced instructions in those banks reads it to charge the right amount |
 | `$21DF` | key | see above; reads the version, 2 |
 
 ## Added code that takes no time

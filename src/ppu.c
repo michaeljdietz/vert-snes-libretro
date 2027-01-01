@@ -229,6 +229,7 @@ static int bg_line(int n, int planes, int palbase, int v, int added, const uint3
 
     int tw = big || hires ? 16 : 8, th = big ? 16 : 8;
     int hofs = ppu.hofs[n], vofs = ppu.vofs[n];
+    if (added && (band & B_SCROLL)) { hofs = ext.bhofs[n]; vofs = ext.bvofs[n]; }
     int opt = (mode == 2 || mode == 4 || mode == 6);
     uint32_t *out[2] = { layer[0], layer[1] };
     memset(layer[0], 0, sizeof layer[0]);

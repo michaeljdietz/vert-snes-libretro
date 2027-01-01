@@ -121,6 +121,10 @@ int main(void) {
     w(0x21C4, 0); w(0x21C8, B_MAP); w(0x210E, 0x18); w(0x210E, 1); show();   /* scroll 280: line 231 shows map line 512 */
     check("a map 64 tiles high, to the pixel", at(230, 128) == rgb(GREEN) && at(231, 128) == rgb(RED) && at(238, 128) == rgb(RED) && at(239, 128) == rgb(GREEN));
     w(0x210E, 0); w(0x210E, 0); w(0x21C8, B_BLANK);
+    w(0x21C7, 2); w(0x21DB, 0x18); w(0x21DB, 1);                 /* BG1 band VOFS 280, the layer's own stays 0 */
+    w(0x21C8, B_MAP | B_SCROLL); show();
+    check("band scroll on the added lines only", at(230, 128) == rgb(GREEN) && at(231, 128) == rgb(RED) && at(238, 128) == rgb(RED) && at(239, 128) == rgb(GREEN) && at(0, 128) == rgb(RED) && ext.bvofs[0] == 280 && ext.bsidx == 4);
+    w(0x21C8, B_BLANK);
 
     sprite(0, 40, 220, 0); sprite(1, 60, 224, 0); sprite(2, 80, 252, 0); sprite(3, 100, 240, 0); show();
     check("sprites on both edges are completed", at(220, 40) == rgb(WHITE) && at(227, 40) == rgb(WHITE) && at(228, 40) == 0 && at(-4, 80) == rgb(WHITE) && at(3, 80) == rgb(WHITE) && at(-5, 80) == 0);
@@ -170,6 +174,8 @@ int main(void) {
     ext_setting[1] = 3;
     check("settings from the core options, $FF for default", r(0x21D2) == 0xFF && r(0x21D3) == 3);
     ext_setting[1] = 0xFF;
+    w(0x420D, 1); ok = r(0x21DE) == 1; w(0x420D, 0);
+    check("ROM speed readable", ok && r(0x21DE) == 0);
     w(0x21D6, 18); w(0x21D7, 0); w(0x21D8, 0x22); w(0x21D9, 1); ext.charge = 0;
     w(0x21DA, 0x55); w(0x21DB, 0x55);
     check("take adds the first preset, whatever is written", ext.charge == 18);
