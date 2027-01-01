@@ -471,7 +471,8 @@ static void map_memory(void) {
         if (b == 0x7E || b == 0x7F) { bus.rd[page] = bus.wr[page] = &snes.wram[(b & 1) << 16 | o]; continue; }
         if (system && p < 2) { bus.rd[page] = bus.wr[page] = &snes.wram[o]; continue; }
         if (system && p < 6) continue;
-        if (system && p < 8 && ext_free_bank && low >= ext_free_bank) {     /* added-bank memory, only for added code */
+        if (p >= 6 && p < 8 && ext_free_bank && low >= ext_free_bank && low < 0x7E) {   /* added-bank memory, only for added code
+                                                   (also in banks $40-$7D, where a game of 2 MB or more has its added banks) */
             bus.rd[page] = bus.wr[page] = &snes.pram[(p - 6) << 12]; continue;
         }
         if (hirom) {

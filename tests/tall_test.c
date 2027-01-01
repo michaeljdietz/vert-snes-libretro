@@ -197,6 +197,16 @@ int main(void) {
     check("(not in the game's own banks)", bus_read(0x006000) != 0x77);
     { size_t n = snes_state_size(); uint8_t *st = malloc(n); snes_state_save(st); bus_write(0x016000, 0);
       check("and it is kept in save states", snes_state_load(st, n) && bus_read(0x016000) == 0x5A); free(st); }
+    { static uint8_t big[0x10000];                         /* a game of 2 MB: its added banks start at $40 */
+      memcpy(big, "\x78\x80\xFE", 3); memset(big + 0x7FC0, ' ', 21);
+      big[0x7FD5] = 0x20; big[0x7FD7] = 5; big[0x7FDC] = big[0x7FDD] = 0xFF; big[0x7FFD] = 0x80;
+      memcpy(big + sizeof big - 16, "VERTSNES\x40\0\0\0\0\0\0", 16);
+      if (!snes_load(big, sizeof big)) { puts(snes_error()); exit(1); }
+      bus_write(0x406000, 0x3C); bus_write(0xC17FFE, 0xC3); bus_write(0x3F6000, 0x99);
+      check("added-bank memory in banks $40 up too (games of 2 MB and more), the same in the mirror",
+            bus_read(0xC06000) == 0x3C && bus_read(0x417FFE) == 0xC3 && bus_read(0x7D6000) == 0x3C);
+      check("(not in banks below the first added one)", bus_read(0x406000) == 0x3C);
+      snes_unload(); }
     check("added banks and the jump into them cost nothing, the charge gives back the replaced time exactly", plain == exact && none > plain);
     check("interrupts come where the charges are, as they would have", !memcmp(plain_nmi, exact_nmi, 64) && plain_nmi[2]);
     check("(and the test can tell: one charge for all four lets an NMI see Y late)", memcmp(plain_nmi, nmi_seen, 64));
