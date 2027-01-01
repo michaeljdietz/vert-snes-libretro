@@ -1,5 +1,5 @@
-9ec7810732235eb4d07b5d6f9f3e29fd2936bd82  linux-64bit/vertsnes_libretro.so
-5af302a3a6131e3b06187a8e73997a4591c8523b  linux-arm64/vertsnes_libretro.so
-7376b26583ca11e57cee12594fe5895fc24a735d  mac/vertsnes_libretro.dylib
-85d5f148f0a20f8259000e2d87fbd7837c5885a1  retropie/vertsnes_libretro.so
-f9a1cfee3657881ea9be6d4b0e83bd6f09307335  windows/vertsnes_libretro.dll
+671b5d169f9d7da5f3575e7dfa5bd92d1061f58b  linux-64bit/vertsnes_libretro.so
+748c15396e7d66231dd03e4694cff8123e5b4d8a  linux-arm64/vertsnes_libretro.so
+a0d699d2c88dc6b3db44a0bd002dabce57457d5e  mac/vertsnes_libretro.dylib
+52240a3d90754b81893e1d76a3bd6ff316037309  retropie/vertsnes_libretro.so
+421b9955068c85a9a28fb61160f75b64c713292b  windows/vertsnes_libretro.dll
